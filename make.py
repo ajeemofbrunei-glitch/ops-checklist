@@ -56,7 +56,7 @@ for app,fn in G.items():
             im.resize((180,180),Image.LANCZOS).convert('RGB').save(f'{out}/{app}/icons/apple-touch-icon.png')
             im.resize((48,48),Image.LANCZOS).save(f'{out}/{app}/icons/favicon.png')
 EXEC='https://script.google.com/macros/s/AKfycbxC5DGzwHXkRuNWZoLPhN59Ado11xm0klv1BRD2Dgf7lU9M53eazz7QRq-0Sq2KpLHQ/exec'
-VER='4'
+VER='5'
 APPS=[
  dict(id='crew',bg='#DA291C',name='Operational Checklist',short='Checklist',q='',desc='Crew checklists for McDonald\'s Brunei stores'),
  dict(id='crewlog',bg='#0A4F8A',name='Daily Crew Log',short='Crew Log',q='?page=crewlog',desc='Pre-Op and Handwash log'),
@@ -132,21 +132,29 @@ addEventListener('offline',()=>{{off.style.display='grid'}});
 addEventListener('online',()=>{{if(off.style.display==='grid')go(frame.src||START)}});
 document.getElementById('retry').onclick=()=>go(frame.src||START);
 go(START);
-// Install card: shown when the page is opened from an Install button (#install)
-let deferred=null;
+// Install: Chrome's install box can only be opened by this page, so the
+// front page's Install buttons (#install) and the app's own "Install App"
+// button (it sends {{oc:'install'}}) both come here.
+let deferred=null;const askers=new Set();
 const inst=document.getElementById('install'),ib=document.getElementById('instbtn'),im=document.getElementById('instmsg');
 const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
-const done=()=>{{im.textContent='Installed. Open it from your Home screen.';ib.style.display='none'}};
-addEventListener('beforeinstallprompt',e=>{{e.preventDefault();deferred=e;ib.disabled=false;ib.textContent='Install';ib.style.display='';}});
+const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function tell(){{const can=!standalone&&(!!deferred||ios);askers.forEach(w=>{{try{{w.postMessage({{oc:'install-state',can}},'*')}}catch(_){{}}}})}}
+function steps(){{ib.style.display='none';im.textContent=ios?'On iPhone or iPad: tap Share, then Add to Home Screen.':'Tap ⋮ in Chrome, then Install app or Add to Home screen. If it is already installed, open it from your Home screen.'}}
+const done=()=>{{im.textContent='Installed. Open it from your Home screen.';ib.style.display='none';deferred=null;tell()}};
+function card(){{inst.classList.add('show');if(deferred){{ib.disabled=false;ib.textContent='Install';ib.style.display=''}}else setTimeout(()=>{{if(!deferred)steps()}},4000)}}
+async function install(){{if(!deferred){{card();return}}const d=deferred;d.prompt();const r=await d.userChoice;deferred=null;if(r.outcome==='accepted')done();else tell()}}
+addEventListener('beforeinstallprompt',e=>{{e.preventDefault();deferred=e;ib.disabled=false;ib.textContent='Install';ib.style.display='';tell()}});
 addEventListener('appinstalled',done);
-if(location.hash==='#install'&&!standalone){{
-  inst.classList.add('show');
-  setTimeout(()=>{{if(deferred)return;ib.style.display='none';
-    const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-    im.textContent=ios?'On iPhone or iPad: tap Share, then Add to Home Screen.':'Tap ⋮ in Chrome, then Install app or Add to Home screen. If it is already installed, open it from your Home screen.';
-  }},4000);
-}}
-ib.onclick=async()=>{{if(!deferred)return;deferred.prompt();const r=await deferred.userChoice;deferred=null;if(r.outcome==='accepted')done();}};
+addEventListener('message',e=>{{
+  const d=e.data;
+  if(!d||(d.oc!=='install'&&d.oc!=='install-check'))return;
+  if(!/\.googleusercontent\.com$/.test(new URL(e.origin).host))return;
+  if(e.source)askers.add(e.source);
+  if(d.oc==='install-check')tell();else if(!standalone)install();
+}});
+if(location.hash==='#install'&&!standalone)card();
+ib.onclick=install;
 document.getElementById('instskip').onclick=()=>{{inst.classList.remove('show');history.replaceState(null,'',location.pathname+location.search)}};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{{}});
 }}
