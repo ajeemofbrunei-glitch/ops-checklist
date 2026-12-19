@@ -1,15 +1,20 @@
 import json, os, sys
 from PIL import Image, ImageDraw
 RED=(218,41,28); YEL=(255,199,44); DRED=(170,25,15); WHITE=(255,255,255)
+BLUE=(10,79,138); CHAR=(39,37,31)
+# Each app's icon uses the colours of its own front page:
+# background, tile, tile shadow
+THEME={'crew':(RED,YEL,DRED),'crewlog':(BLUE,WHITE,RED),'dashboard':(CHAR,YEL,RED)}
 S=1024  # draw size, downscale later
-def base(maskable):
-    im=Image.new('RGBA',(S,S),RED+(255,))
+def base(maskable,app):
+    bg,tile,shadow=THEME[app]
+    im=Image.new('RGBA',(S,S),bg+(255,))
     d=ImageDraw.Draw(im)
     # yellow tile; smaller on maskable to stay in safe zone
     t=0.50 if maskable else 0.62
     a=int(S*(1-t)/2); b=S-a
-    d.rounded_rectangle([a+int(S*0.012),a+int(S*0.03),b+int(S*0.012),b+int(S*0.03)],radius=int(S*t*0.24),fill=DRED)
-    d.rounded_rectangle([a,a,b,b],radius=int(S*t*0.24),fill=YEL)
+    d.rounded_rectangle([a+int(S*0.012),a+int(S*0.03),b+int(S*0.012),b+int(S*0.03)],radius=int(S*t*0.24),fill=shadow)
+    d.rounded_rectangle([a,a,b,b],radius=int(S*t*0.24),fill=tile)
     return im,d,a,b
 def lw(n): return max(2,int(n))
 def clip(d,a,b):
@@ -43,7 +48,7 @@ out=OUT=sys.argv[1]
 for app,fn in G.items():
     os.makedirs(f'{out}/{app}/icons',exist_ok=True)
     for mk in (False,True):
-        im,d,a,b=base(mk); fn(d,a,b)
+        im,d,a,b=base(mk,app); fn(d,a,b)
         for sz in ((192,512) if not mk else (192,512)):
             name=f"icon-{sz}{'-maskable' if mk else ''}.png"
             im.resize((sz,sz),Image.LANCZOS).save(f'{out}/{app}/icons/{name}')
@@ -51,11 +56,11 @@ for app,fn in G.items():
             im.resize((180,180),Image.LANCZOS).convert('RGB').save(f'{out}/{app}/icons/apple-touch-icon.png')
             im.resize((48,48),Image.LANCZOS).save(f'{out}/{app}/icons/favicon.png')
 EXEC='https://script.google.com/macros/s/AKfycbxC5DGzwHXkRuNWZoLPhN59Ado11xm0klv1BRD2Dgf7lU9M53eazz7QRq-0Sq2KpLHQ/exec'
-VER='1'
+VER='2'
 APPS=[
- dict(id='crew',name='Operational Checklist',short='Checklist',q='',desc='Crew checklists for McDonald\'s Brunei stores'),
- dict(id='crewlog',name='Daily Crew Log',short='Crew Log',q='?page=crewlog',desc='Pre-Op and Handwash log'),
- dict(id='dashboard',name='Checklist Dashboard',short='Dashboard',q='?page=dashboard',desc='Manager dashboard for the Operational Checklist'),
+ dict(id='crew',bg='#DA291C',name='Operational Checklist',short='Checklist',q='',desc='Crew checklists for McDonald\'s Brunei stores'),
+ dict(id='crewlog',bg='#0A4F8A',name='Daily Crew Log',short='Crew Log',q='?page=crewlog',desc='Pre-Op and Handwash log'),
+ dict(id='dashboard',bg='#27251F',name='Checklist Dashboard',short='Dashboard',q='?page=dashboard',desc='Manager dashboard for the Operational Checklist'),
 ]
 RED='#DA291C'
 PAGE=r'''<!DOCTYPE html>
@@ -135,10 +140,10 @@ self.addEventListener('fetch',e=>{{
 '''
 for a in APPS:
     d=f"{OUT}/{a['id']}"; os.makedirs(d,exist_ok=True)
-    open(f'{d}/index.html','w').write(PAGE.format(name=a['name'],short=a['short'],red=RED,exec=json.dumps(EXEC),q=json.dumps(a['q'])))
+    open(f'{d}/index.html','w').write(PAGE.format(name=a['name'],short=a['short'],red=a['bg'],exec=json.dumps(EXEC),q=json.dumps(a['q'])))
     open(f'{d}/sw.js','w').write(SW.format(id=a['id'],ver=VER))
     man=dict(id='./',name=a['name'],short_name=a['short'],description=a['desc'],start_url='./',scope='./',display='standalone',
-      orientation='any',background_color=RED,theme_color=RED,lang='en',
+      orientation='any',background_color=a['bg'],theme_color=a['bg'],lang='en',
       icons=[dict(src='icons/icon-192.png',sizes='192x192',type='image/png',purpose='any'),
              dict(src='icons/icon-512.png',sizes='512x512',type='image/png',purpose='any'),
              dict(src='icons/icon-192-maskable.png',sizes='192x192',type='image/png',purpose='maskable'),
