@@ -56,7 +56,7 @@ for app,fn in G.items():
             im.resize((180,180),Image.LANCZOS).convert('RGB').save(f'{out}/{app}/icons/apple-touch-icon.png')
             im.resize((48,48),Image.LANCZOS).save(f'{out}/{app}/icons/favicon.png')
 EXEC='https://script.google.com/macros/s/AKfycbxC5DGzwHXkRuNWZoLPhN59Ado11xm0klv1BRD2Dgf7lU9M53eazz7QRq-0Sq2KpLHQ/exec'
-VER='2'
+VER='3'
 APPS=[
  dict(id='crew',bg='#DA291C',name='Operational Checklist',short='Checklist',q='',desc='Crew checklists for McDonald\'s Brunei stores'),
  dict(id='crewlog',bg='#0A4F8A',name='Daily Crew Log',short='Crew Log',q='?page=crewlog',desc='Pre-Op and Handwash log'),
@@ -65,6 +65,7 @@ APPS=[
 RED='#DA291C'
 PAGE=r'''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; frame-src https://script.google.com https://*.googleusercontent.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>{name}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="{red}">
@@ -75,8 +76,17 @@ PAGE=r'''<!DOCTYPE html>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/favicon.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<style>
-*{{box-sizing:border-box}}
+<link rel="stylesheet" href="app.css">
+</head><body>
+<iframe id="app" title="{name}" allow="camera; microphone; autoplay; clipboard-write; fullscreen"></iframe>
+<div class="cover" id="splash"><div><img src="icons/icon-192.png" alt=""><h1>{name}</h1><p id="msg">Loading…</p><div class="dots"><i></i><i></i><i></i></div></div></div>
+<div class="cover" id="offline"><div><img src="icons/icon-192.png" alt=""><h1>No internet</h1><p>The app needs internet to load and save.<br>Check the Wi-Fi, then try again.</p><button id="retry">Try again</button></div></div>
+<script src="app.js"></script>
+</body></html>
+'''
+# Styles and script live in their own files so the security policy above
+# can block inline code: only the site's own files may run or style the page.
+CSS=r'''*{{box-sizing:border-box}}
 html,body{{margin:0;height:100%;background:{red};overflow:hidden;font:600 16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff}}
 #app{{position:fixed;inset:0;width:100%;height:100%;border:0;background:{red};padding-top:env(safe-area-inset-top)}}
 .cover{{position:fixed;inset:0;display:grid;place-items:center;text-align:center;background:{red};padding:24px;transition:opacity .3s}}
@@ -90,12 +100,8 @@ html,body{{margin:0;height:100%;background:{red};overflow:hidden;font:600 16px/1
 @keyframes b{{to{{opacity:.25}}}}
 @media (prefers-reduced-motion:reduce){{.dots i{{animation:none}}}}
 #offline{{display:none}}
-</style></head><body>
-<iframe id="app" title="{name}" allow="camera; microphone; autoplay; clipboard-write; fullscreen"></iframe>
-<div class="cover" id="splash"><div><img src="icons/icon-192.png" alt=""><h1>{name}</h1><p id="msg">Loading…</p><div class="dots"><i></i><i></i><i></i></div></div></div>
-<div class="cover" id="offline"><div><img src="icons/icon-192.png" alt=""><h1>No internet</h1><p>The app needs internet to load and save.<br>Check the Wi-Fi, then try again.</p><button id="retry">Try again</button></div></div>
-<script>
-{{
+'''
+JS=r'''{{
 const EXEC={exec};
 const START=EXEC+{q};
 const frame=document.getElementById('app');
@@ -123,13 +129,11 @@ document.getElementById('retry').onclick=()=>go(frame.src||START);
 go(START);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{{}});
 }}
-</script>
-</body></html>
 '''
 SW=r'''// Keeps the app's own shell (this page, icons) on the device so it opens fast
 // and can show a "No internet" screen. Checklist data is never cached here.
 const C='oc-{id}-v{ver}';
-const FILES=['./','index.html','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/favicon.png','icons/apple-touch-icon.png'];
+const FILES=['./','index.html','app.css','app.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/favicon.png','icons/apple-touch-icon.png'];
 self.addEventListener('install',e=>{{e.waitUntil(caches.open(C).then(c=>c.addAll(FILES)));self.skipWaiting()}});
 self.addEventListener('activate',e=>{{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!==C&&n.startsWith('oc-{id}-')).map(n=>caches.delete(n)))));self.clients.claim()}});
 self.addEventListener('fetch',e=>{{
@@ -141,6 +145,8 @@ self.addEventListener('fetch',e=>{{
 for a in APPS:
     d=f"{OUT}/{a['id']}"; os.makedirs(d,exist_ok=True)
     open(f'{d}/index.html','w').write(PAGE.format(name=a['name'],short=a['short'],red=a['bg'],exec=json.dumps(EXEC),q=json.dumps(a['q'])))
+    open(f'{d}/app.css','w').write(CSS.format(red=a['bg']))
+    open(f'{d}/app.js','w').write(JS.format(exec=json.dumps(EXEC),q=json.dumps(a['q'])))
     open(f'{d}/sw.js','w').write(SW.format(id=a['id'],ver=VER))
     man=dict(id='./',name=a['name'],short_name=a['short'],description=a['desc'],start_url='./',scope='./',display='standalone',
       orientation='any',background_color=a['bg'],theme_color=a['bg'],lang='en',
@@ -150,4 +156,6 @@ for a in APPS:
              dict(src='icons/icon-512-maskable.png',sizes='512x512',type='image/png',purpose='maskable')])
     json.dump(man,open(f'{d}/manifest.webmanifest','w'),indent=2)
 open(f'{OUT}/.nojekyll','w').write('')
+# Styles for the front page (index.html), kept in a file for the same reason
+import shutil; shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)),'home.css'),f'{OUT}/home.css')
 print('built')
