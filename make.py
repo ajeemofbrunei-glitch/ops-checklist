@@ -56,7 +56,7 @@ for app,fn in G.items():
             im.resize((180,180),Image.LANCZOS).convert('RGB').save(f'{out}/{app}/icons/apple-touch-icon.png')
             im.resize((48,48),Image.LANCZOS).save(f'{out}/{app}/icons/favicon.png')
 EXEC='https://script.google.com/macros/s/AKfycbxC5DGzwHXkRuNWZoLPhN59Ado11xm0klv1BRD2Dgf7lU9M53eazz7QRq-0Sq2KpLHQ/exec'
-VER='3'
+VER='4'
 APPS=[
  dict(id='crew',bg='#DA291C',name='Operational Checklist',short='Checklist',q='',desc='Crew checklists for McDonald\'s Brunei stores'),
  dict(id='crewlog',bg='#0A4F8A',name='Daily Crew Log',short='Crew Log',q='?page=crewlog',desc='Pre-Op and Handwash log'),
@@ -81,6 +81,7 @@ PAGE=r'''<!DOCTYPE html>
 <iframe id="app" title="{name}" allow="camera; microphone; autoplay; clipboard-write; fullscreen"></iframe>
 <div class="cover" id="splash"><div><img src="icons/icon-192.png" alt=""><h1>{name}</h1><p id="msg">Loading…</p><div class="dots"><i></i><i></i><i></i></div></div></div>
 <div class="cover" id="offline"><div><img src="icons/icon-192.png" alt=""><h1>No internet</h1><p>The app needs internet to load and save.<br>Check the Wi-Fi, then try again.</p><button id="retry">Try again</button></div></div>
+<div class="cover" id="install"><div><img src="icons/icon-192.png" alt=""><h1>Install {short}</h1><p id="instmsg">Add {name} to this device so it opens like an app.</p><button id="instbtn" disabled>Getting ready…</button><br><button id="instskip" class="skip">Not now</button></div></div>
 <script src="app.js"></script>
 </body></html>
 '''
@@ -100,6 +101,10 @@ html,body{{margin:0;height:100%;background:{red};overflow:hidden;font:600 16px/1
 @keyframes b{{to{{opacity:.25}}}}
 @media (prefers-reduced-motion:reduce){{.dots i{{animation:none}}}}
 #offline{{display:none}}
+#install{{display:none}}
+#install.show{{display:grid}}
+#install .skip{{background:none;color:#fff;font-weight:600;text-decoration:underline;padding:8px 16px;margin-top:8px}}
+#instbtn:disabled{{opacity:.6}}
 '''
 JS=r'''{{
 const EXEC={exec};
@@ -127,6 +132,22 @@ addEventListener('offline',()=>{{off.style.display='grid'}});
 addEventListener('online',()=>{{if(off.style.display==='grid')go(frame.src||START)}});
 document.getElementById('retry').onclick=()=>go(frame.src||START);
 go(START);
+// Install card: shown when the page is opened from an Install button (#install)
+let deferred=null;
+const inst=document.getElementById('install'),ib=document.getElementById('instbtn'),im=document.getElementById('instmsg');
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const done=()=>{{im.textContent='Installed. Open it from your Home screen.';ib.style.display='none'}};
+addEventListener('beforeinstallprompt',e=>{{e.preventDefault();deferred=e;ib.disabled=false;ib.textContent='Install';ib.style.display='';}});
+addEventListener('appinstalled',done);
+if(location.hash==='#install'&&!standalone){{
+  inst.classList.add('show');
+  setTimeout(()=>{{if(deferred)return;ib.style.display='none';
+    const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+    im.textContent=ios?'On iPhone or iPad: tap Share, then Add to Home Screen.':'Tap ⋮ in Chrome, then Install app or Add to Home screen. If it is already installed, open it from your Home screen.';
+  }},4000);
+}}
+ib.onclick=async()=>{{if(!deferred)return;deferred.prompt();const r=await deferred.userChoice;deferred=null;if(r.outcome==='accepted')done();}};
+document.getElementById('instskip').onclick=()=>{{inst.classList.remove('show');history.replaceState(null,'',location.pathname+location.search)}};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{{}});
 }}
 '''
